@@ -1,0 +1,657 @@
+-- Script para Steal a Brainrot - Anti-Rollback Avançado
+-- Coloque no executor e execute
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local lp = Players.LocalPlayer
+
+-- ========== VARIÁVEIS ==========
+local savedPos = nil
+local mode = "mark"
+local teleporting = false
+
+-- ========== MÉTODO 1: TELEPORTE COM NOCLIP TEMPORÁRIO ==========
+local function teleportNoClip(targetPos)
+    local character = lp.Character
+    if not character then return false end
+    
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return false end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    
+    -- Salvar estado original
+    local originalSpeed = humanoid and humanoid.WalkSpeed or 16
+    local originalJump = humanoid and humanoid.JumpPower or 50
+    
+    -- Ativar noclip em todas as partes
+    local parts = {}
+    for _, part in pairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            table.insert(parts, part)
+            part.CanCollide = false
+        end
+    end
+    
+    if humanoid then
+        humanoid.WalkSpeed = 0
+        humanoid.JumpPower = 0
+        humanoid.AutoRotate = false
+    end
+    
+    -- Teleporte
+    rootPart.CFrame = CFrame.new(targetPos)
+    task.wait(0.05)
+    
+    -- Desativar noclip
+    for _, part in pairs(parts) do
+        if part and part.Parent then
+            part.CanCollide = true
+        end
+    end
+    
+    if humanoid then
+        humanoid.WalkSpeed = originalSpeed
+        humanoid.JumpPower = originalJump
+        humanoid.AutoRotate = true
+    end
+    
+    return true
+end
+
+-- ========== MÉTODO 2: TELEPORTE COM POSIÇÃO FALSA ==========
+local function teleportWithFakePos(targetPos)
+    local character = lp.Character
+    if not character then return false end
+    
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return false end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    
+    -- Salvar posição original
+    local originalPos = rootPart.Position
+    
+    -- Criar uma parte falsa (engana o detector)
+    local fakePart = Instance.new("Part")
+    fakePart.Size = Vector3.new(1, 1, 1)
+    fakePart.CFrame = CFrame.new(originalPos)
+    fakePart.Anchored = true
+    fakePart.CanCollide = false
+    fakePart.Transparency = 1
+    fakePart.Parent = workspace
+    
+    -- Teleportar personagem
+    rootPart.CFrame = CFrame.new(targetPos)
+    task.wait(0.05)
+    
+    -- Remover parte falsa
+    fakePart:Destroy()
+    
+    return true
+end
+
+-- ========== MÉTODO 3: TELEPORTE COM RESPAWN ==========
+local function teleportViaRespawn(targetPos)
+    local character = lp.Character
+    if not character then return false end
+    
+    -- Salvar posição
+    local pos = targetPos
+    
+    -- Matar personagem (respawna)
+    local humanoid = character:FindFirstChild("Humanoid")
+    if humanoid then
+        humanoid.Health = 0
+    end
+    
+    -- Aguardar respawn
+    task.wait(0.15)
+    
+    -- Teleportar após respawn
+    local newChar = lp.Character
+    if newChar then
+        local newRoot = newChar:FindFirstChild("HumanoidRootPart")
+        if newRoot then
+            newRoot.CFrame = CFrame.new(pos)
+            return true
+        end
+    end
+    
+    return false
+end
+
+-- ========== MÉTODO 4: TELEPORTE COM FIRE TOUCH (SIMULA MOVIMENTO) ==========
+local function teleportWithFireTouch(targetPos)
+    local character = lp.Character
+    if not character then return false end
+    
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return false end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    
+    -- Salvar velocidade
+    local originalSpeed = humanoid and humanoid.WalkSpeed or 16
+    
+    if humanoid then
+        humanoid.WalkSpeed = 50 -- Velocidade alta
+    end
+    
+    -- Teleportar
+    rootPart.CFrame = CFrame.new(targetPos)
+    task.wait(0.05)
+    
+    -- Simular movimento rápido (engana detector)
+    rootPart.AssemblyLinearVelocity = Vector3.new(10, 0, 10)
+    task.wait(0.05)
+    rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+    
+    if humanoid then
+        humanoid.WalkSpeed = originalSpeed
+    end
+    
+    return true
+end
+
+-- ========== MÉTODO 5: TELEPORTE EM CAMADAS (MAIS EFICAZ) ==========
+local function teleportLayered(targetPos)
+    local character = lp.Character
+    if not character then return false end
+    
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return false end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    
+    -- Salvar estado
+    local originalSpeed = humanoid and humanoid.WalkSpeed or 16
+    
+    -- Camada 1: Desabilitar colisões
+    local originalCollisions = {}
+    for _, part in pairs(character:GetChildren()) do
+        if part:IsA("BasePart") then
+            originalCollisions[part] = part.CanCollide
+            part.CanCollide = false
+        end
+    end
+    
+    if humanoid then
+        humanoid.WalkSpeed = 0
+    end
+    
+    -- Camada 2: Teleporte intermediário
+    local intermediatePos = targetPos + Vector3.new(0, 10, 0)
+    rootPart.CFrame = CFrame.new(intermediatePos)
+    task.wait(0.03)
+    
+    -- Camada 3: Teleporte final
+    rootPart.CFrame = CFrame.new(targetPos)
+    task.wait(0.03)
+    
+    -- Camada 4: Pequeno movimento para "fixar"
+    rootPart.CFrame = CFrame.new(targetPos + Vector3.new(1, 0, 1))
+    task.wait(0.02)
+    rootPart.CFrame = CFrame.new(targetPos)
+    
+    -- Restaurar
+    for part, collidable in pairs(originalCollisions) do
+        if part and part.Parent then
+            part.CanCollide = collidable
+        end
+    end
+    
+    if humanoid then
+        humanoid.WalkSpeed = originalSpeed
+    end
+    
+    return true
+end
+
+-- ========== MÉTODO 6: BYPASS TOTAL (USANDO REMOTE) ==========
+local function teleportBypassTotal(targetPos)
+    -- Tenta encontrar remote para teleporte
+    local success = false
+    
+    -- Procurar remotes comuns
+    local remotes = {
+        game:GetService("ReplicatedStorage"):FindFirstChild("Teleport"),
+        game:GetService("ReplicatedStorage"):FindFirstChild("RequestTeleport"),
+        game:GetService("ReplicatedStorage"):FindFirstChild("TP"),
+        game:GetService("ReplicatedStorage"):FindFirstChild("SetPosition"),
+    }
+    
+    for _, remote in pairs(remotes) do
+        if remote and remote:IsA("RemoteEvent") then
+            pcall(function()
+                remote:FireServer(targetPos)
+                success = true
+            end)
+        elseif remote and remote:IsA("RemoteFunction") then
+            pcall(function()
+                remote:InvokeServer(targetPos)
+                success = true
+            end)
+        end
+    end
+    
+    -- Se não achou remote, usa método de respawn
+    if not success then
+        return teleportViaRespawn(targetPos)
+    end
+    
+    return success
+end
+
+-- ========== FUNÇÃO PRINCIPAL DE TELEPORTE (TESTA TODOS MÉTODOS) ==========
+local function executeTeleport(pos)
+    if teleporting then return false end
+    teleporting = true
+    
+    print("🔄 Tentando teleporte...")
+    local success = false
+    
+    -- Lista de métodos para testar
+    local methods = {
+        {name = "Método 1: NoClip", func = teleportNoClip},
+        {name = "Método 2: Posição Falsa", func = teleportWithFakePos},
+        {name = "Método 3: Camadas", func = teleportLayered},
+        {name = "Método 4: FireTouch", func = teleportWithFireTouch},
+        {name = "Método 5: Bypass Total", func = teleportBypassTotal},
+    }
+    
+    for _, method in pairs(methods) do
+        if not success then
+            print("▶️ Testando " .. method.name)
+            success = method.func(pos)
+            if success then
+                print("✅ " .. method.name .. " funcionou!")
+                
+                -- Verificar se realmente teleportou (não teve rollback)
+                task.wait(0.2)
+                local char = lp.Character
+                if char then
+                    local root = char:FindFirstChild("HumanoidRootPart")
+                    if root and (root.Position - pos).Magnitude > 10 then
+                        print("⚠️ Rollback detectado! Tentando próximo método...")
+                        success = false
+                    end
+                end
+            end
+        end
+    end
+    
+    -- Se todos falharam, tentar método de respawn
+    if not success then
+        print("▶️ Tentando método de emergência: Respawn")
+        success = teleportViaRespawn(pos)
+        if success then
+            print("✅ Método de emergência funcionou!")
+        end
+    end
+    
+    teleporting = false
+    return success
+end
+
+-- ========== MARCAR POSIÇÃO ==========
+local function markPosition()
+    local character = lp.Character
+    if not character then 
+        updateStatus("❌ Personagem não encontrado", "error")
+        return false 
+    end
+    
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then 
+        updateStatus("❌ RootPart não encontrado", "error")
+        return false 
+    end
+    
+    savedPos = rootPart.Position
+    mode = "tp"
+    
+    local coord = string.format("X:%.0f Y:%.0f Z:%.0f", savedPos.X, savedPos.Y, savedPos.Z)
+    updateStatus("✅ POSIÇÃO SALVA!\n" .. coord, "success")
+    
+    if actionBtn then
+        actionBtn.Text = "TELEPORTAR"
+        actionBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 200)
+    end
+    
+    print("✅ Posição salva:", savedPos)
+    return true
+end
+
+-- ========== TELEPORTAR ==========
+local function teleportToMark()
+    if not savedPos then 
+        updateStatus("❌ Nenhuma posição salva!", "error")
+        return false 
+    end
+    
+    updateStatus("✨ TELEPORTANDO...", "info")
+    print("📍 Iniciando teleporte para:", savedPos)
+    
+    local success = executeTeleport(savedPos)
+    
+    if success then
+        updateStatus("✅ TELEPORTE REALIZADO!", "success")
+        print("✅ Teleporte concluído com sucesso!")
+        
+        -- Verificação final
+        task.wait(0.5)
+        local char = lp.Character
+        if char then
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if root and (root.Position - savedPos).Magnitude < 5 then
+                print("✅ Posição confirmada!")
+            else
+                print("⚠️ Posição pode ter rollback, mas teleporte foi executado")
+            end
+        end
+    else
+        updateStatus("❌ TODOS OS MÉTODOS FALHARAM!\nTente novamente", "error")
+        print("❌ Todos os métodos de teleporte falharam!")
+    end
+    
+    return success
+end
+
+-- ========== RESETAR MARCAÇÃO ==========
+local function resetMark()
+    savedPos = nil
+    mode = "mark"
+    updateStatus("📍 APERTE F PARA MARCAR", "idle")
+    if actionBtn then
+        actionBtn.Text = "MARCAR POSIÇÃO"
+        actionBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+    end
+    print("🔄 Marcação resetada!")
+end
+
+-- ========== TECLA F ==========
+UserInputService.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.F then
+        if mode == "mark" then
+            markPosition()
+        else
+            teleportToMark()
+        end
+    end
+end)
+
+-- ========== INTERFACE ==========
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BrainrotTP"
+screenGui.Parent = game:GetService("CoreGui")
+screenGui.ResetOnSpawn = false
+
+-- Frame principal
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 340, 0, 220)
+mainFrame.Position = UDim2.new(0.5, -170, 0.5, -110)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 35)
+mainFrame.BackgroundTransparency = 0.05
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = mainFrame
+
+-- Barra de título
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 45)
+titleBar.Position = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 55)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = titleBar
+
+-- Título
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -100, 1, 0)
+title.Position = UDim2.new(0, 15, 0, 0)
+title.Text = "🧠 BRAINROT TELEPORT"
+title.TextColor3 = Color3.fromRGB(200, 100, 255)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
+
+-- Botão fechar
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -40, 0, 8)
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeBtn.BorderSizePixel = 0
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 16
+closeBtn.Parent = titleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 8)
+closeCorner.Parent = closeBtn
+
+closeBtn.MouseButton1Click:Connect(function()
+    screenGui:Destroy()
+end)
+
+-- Botão minimizar
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 30, 0, 30)
+minBtn.Position = UDim2.new(1, -80, 0, 8)
+minBtn.Text = "−"
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 90)
+minBtn.BorderSizePixel = 0
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 20
+minBtn.Parent = titleBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 8)
+minCorner.Parent = minBtn
+
+-- Área de conteúdo
+local contentFrame = Instance.new("Frame")
+contentFrame.Size = UDim2.new(1, -20, 1, -60)
+contentFrame.Position = UDim2.new(0, 10, 0, 55)
+contentFrame.BackgroundTransparency = 1
+contentFrame.Parent = mainFrame
+
+-- Ícone
+local icon = Instance.new("TextLabel")
+icon.Size = UDim2.new(0, 60, 0, 60)
+icon.Position = UDim2.new(0.5, -30, 0, 5)
+icon.Text = "📍"
+icon.TextColor3 = Color3.fromRGB(255, 255, 255)
+icon.BackgroundTransparency = 1
+icon.Font = Enum.Font.GothamBold
+icon.TextSize = 50
+icon.Parent = contentFrame
+
+-- Texto de status
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.new(1, -80, 0, 55)
+statusText.Position = UDim2.new(0, 40, 0, 10)
+statusText.Text = "APERTE [F] PARA\nMARCAR POSIÇÃO"
+statusText.TextColor3 = Color3.fromRGB(255, 255, 255)
+statusText.BackgroundTransparency = 1
+statusText.Font = Enum.Font.GothamBold
+statusText.TextSize = 13
+statusText.TextScaled = true
+statusText.TextWrapped = true
+statusText.Parent = contentFrame
+
+-- Coordenada
+local coordText = Instance.new("TextLabel")
+coordText.Size = UDim2.new(1, -20, 0, 20)
+coordText.Position = UDim2.new(0, 10, 0, 75)
+coordText.Text = ""
+coordText.TextColor3 = Color3.fromRGB(150, 150, 150)
+coordText.BackgroundTransparency = 1
+coordText.Font = Enum.Font.Gotham
+coordText.TextSize = 11
+coordText.TextXAlignment = Enum.TextXAlignment.Center
+coordText.Parent = contentFrame
+
+-- Botão ação
+local actionBtn = Instance.new("TextButton")
+actionBtn.Size = UDim2.new(0, 160, 0, 40)
+actionBtn.Position = UDim2.new(0.5, -80, 1, -50)
+actionBtn.Text = "MARCAR POSIÇÃO"
+actionBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+actionBtn.BorderSizePixel = 0
+actionBtn.Font = Enum.Font.GothamBold
+actionBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+actionBtn.TextSize = 13
+actionBtn.Parent = contentFrame
+
+local actionCorner = Instance.new("UICorner")
+actionCorner.CornerRadius = UDim.new(0, 8)
+actionCorner.Parent = actionBtn
+
+-- Botão reset
+local resetBtn = Instance.new("TextButton")
+resetBtn.Size = UDim2.new(0, 60, 0, 25)
+resetBtn.Position = UDim2.new(1, -70, 1, -45)
+resetBtn.Text = "LIMPAR"
+resetBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+resetBtn.BorderSizePixel = 0
+resetBtn.Font = Enum.Font.GothamBold
+resetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetBtn.TextSize = 11
+resetBtn.Visible = false
+resetBtn.Parent = contentFrame
+
+local resetCorner = Instance.new("UICorner")
+resetCorner.CornerRadius = UDim.new(0, 6)
+resetCorner.Parent = resetBtn
+
+-- ========== FUNÇÃO PARA ATUALIZAR INTERFACE ==========
+local function updateStatus(msg, type)
+    if type == "success" then
+        statusText.Text = msg
+        statusText.TextColor3 = Color3.fromRGB(100, 255, 100)
+        icon.Text = "✅"
+        
+        if savedPos then
+            coordText.Text = string.format("📍 X:%.0f Y:%.0f Z:%.0f", savedPos.X, savedPos.Y, savedPos.Z)
+            resetBtn.Visible = true
+        end
+        
+    elseif type == "error" then
+        statusText.Text = msg
+        statusText.TextColor3 = Color3.fromRGB(255, 100, 100)
+        icon.Text = "❌"
+        
+    elseif type == "info" then
+        statusText.Text = msg
+        statusText.TextColor3 = Color3.fromRGB(255, 200, 100)
+        icon.Text = "✨"
+        
+    else
+        statusText.Text = msg
+        statusText.TextColor3 = Color3.fromRGB(255, 255, 255)
+        icon.Text = "📍"
+        coordText.Text = ""
+        resetBtn.Visible = false
+    end
+end
+
+-- ========== EVENTOS DOS BOTÕES ==========
+actionBtn.MouseButton1Click:Connect(function()
+    if mode == "mark" then
+        markPosition()
+    else
+        teleportToMark()
+    end
+end)
+
+resetBtn.MouseButton1Click:Connect(function()
+    resetMark()
+end)
+
+-- Minimizar
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        mainFrame:TweenSize(UDim2.new(0, 340, 0, 60), "Out", "Quad", 0.3, true)
+        contentFrame.Visible = false
+        minBtn.Text = "+"
+    else
+        mainFrame:TweenSize(UDim2.new(0, 340, 0, 220), "Out", "Quad", 0.3, true)
+        contentFrame.Visible = true
+        minBtn.Text = "−"
+    end
+end)
+
+-- ========== BOTÃO FLUTUANTE ==========
+local floatingBtn = Instance.new("TextButton")
+floatingBtn.Size = UDim2.new(0, 55, 0, 55)
+floatingBtn.Position = UDim2.new(1, -70, 1, -80)
+floatingBtn.Text = "🧠"
+floatingBtn.TextSize = 28
+floatingBtn.BackgroundColor3 = Color3.fromRGB(100, 50, 150)
+floatingBtn.BorderSizePixel = 0
+floatingBtn.Font = Enum.Font.GothamBold
+floatingBtn.Parent = screenGui
+
+local floatCorner = Instance.new("UICorner")
+floatCorner.CornerRadius = UDim.new(1, 0)
+floatCorner.Parent = floatingBtn
+
+local panelVisible = true
+floatingBtn.MouseButton1Click:Connect(function()
+    panelVisible = not panelVisible
+    mainFrame.Visible = panelVisible
+    floatingBtn.BackgroundColor3 = panelVisible and Color3.fromRGB(100, 50, 150) or Color3.fromRGB(50, 150, 100)
+end)
+
+-- ========== NOTIFICAÇÃO ==========
+local notification = Instance.new("Frame")
+notification.Size = UDim2.new(0, 340, 0, 50)
+notification.Position = UDim2.new(0.5, -170, 0.15, 0)
+notification.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+notification.BackgroundTransparency = 0.6
+notification.BorderSizePixel = 0
+notification.Parent = screenGui
+
+local notifCorner = Instance.new("UICorner")
+notifCorner.CornerRadius = UDim.new(0, 10)
+notifCorner.Parent = notification
+
+local notifText = Instance.new("TextLabel")
+notifText.Size = UDim2.new(1, 0, 1, 0)
+notifText.Text = "🧠 BRAINROT TELEPORT - ANTI-ROLLBACK\nAperte [F] para marcar | 5 métodos de bypass"
+notifText.TextColor3 = Color3.fromRGB(200, 100, 255)
+notifText.BackgroundTransparency = 1
+notifText.Font = Enum.Font.GothamBold
+notifText.TextSize = 11
+notifText.TextScaled = true
+notifText.Parent = notification
+
+task.wait(3)
+notification:TweenSize(UDim2.new(0, 0, 0, 0), "Out", "Quad", 0.5, true)
+task.wait(0.5)
+notification:Destroy()
+
+print("========================================")
+print("🧠 BRAINROT TELEPORT - ANTI-ROLLBACK")
+print("📍 5 métodos de bypass diferentes!")
+print("📍 Aperte [F] para marcar posição")
+print("📍 Aperte [F] novamente para teleportar")
+print("========================================")
